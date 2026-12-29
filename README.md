@@ -20,11 +20,11 @@ The release ships as **one AppImage** with the Go hub, the USB and Bluetooth bri
 - **First-run setup** — installs controller permissions (udev) through `pkexec` and installs the original BeamNG mod into the real user's mods folder.
 - **Single-file AppImage** — includes the Go hub, both bridges, the Qt runtime and resources.
 
-> **Testing note:** haptics, triggers, speaker, IMU and touchpad code paths are implemented and compile, and the automated tests pass. They were **not tested on a physical DualSense with BeamNG.drive** in the build environment. Read [Testing status](#testing-status) and [Known limitations](#known-limitations) before you rely on a feature.
+> **Testing note:** This release has been manually tested on the maintainer's Nobara Linux system with a physical Sony DualSense connected over USB and BeamNG.drive. The maintainer confirmed that the AppImage launches, detects the controller, starts the bridge and works with the in-game BeamNG integration during actual use. Automated tests also pass. Some optional features and other connection modes have not been independently verified; see [Testing status](#testing-status) and [Known limitations](#known-limitations).
 
 ## Screenshots
 
-All screenshots are genuine captures of the **1.0.2 AppImage** with Qt's `offscreen` platform and the software Qt Quick backend, saved by the built-in GUI self-test (`EDS_GUI_SELFTEST=1`). The container had no display server. The **Controller detected over USB** and **Diagnostics panel** captures use the hub's simulated-controller test hook (`EDS_HUB_SIMULATE_CONTROLLER=USB`) and the bundled fake test bridge, because no physical DualSense was available. They show the real UI and data path, not measured hardware behaviour.
+All screenshots are genuine captures of the **1.0.2 AppImage** with Qt's `offscreen` platform and the software Qt Quick backend, saved by the built-in GUI self-test (`EDS_GUI_SELFTEST=1`). The automated build container had no display server. The **Controller detected over USB** and **Diagnostics panel** captures use the hub's simulated-controller test hook (`EDS_HUB_SIMULATE_CONTROLLER=USB`) and the bundled fake test bridge. They show the real UI and simulated data path; they are not photographs or measurements from the separate manual hardware test described below.
 
 ![Main window waiting for a controller](docs/screenshots/main.png)
 
@@ -166,19 +166,21 @@ See [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) for the full list and diagnostic 
 
 | Platform | Status |
 |---|---|
-| Nobara Linux and Fedora Linux, x86_64 | Primary target. Developed and packaged for these distributions. |
-| KDE Plasma on Wayland | Primary desktop target. |
-| KDE Plasma on X11 / XWayland | Supported by the launcher and Qt xcb plugin. Needs host `libxcb-cursor` and `xcb-util-*` (normally installed with KDE). |
+| Nobara Linux and Fedora Linux, x86_64 | Primary target. Developed and packaged for these distributions; manually tested on Nobara Linux. |
+| KDE Plasma desktop | Manually tested on my Nobara installation. |
+| KDE Plasma on Wayland | Primary desktop target. The maintainer's tested Nobara setup uses KDE Plasma; other Wayland configurations have not been independently verified. |
+| KDE Plasma on X11 / XWayland | Supported by the launcher and Qt xcb plugin. Needs host `libxcb-cursor` and `xcb-util-*` (normally installed with KDE); not independently tested for this release. |
 | Other x86_64 distributions with glibc 2.39+ and the required host libraries | Not tested. The AppImage needs the desktop's Mesa, Wayland/X11/XCB, GLib, D-Bus, systemd-libs and ALSA libraries. |
-| Physical DualSense / DualSense Edge | Supported by the code. **Not tested on hardware during the release build.** |
+| Physical Sony DualSense over USB | Manually tested on Nobara Linux with BeamNG.drive. |
+| DualSense Edge | Supported by the code, but not independently tested on hardware. |
 | Windows | Not this release. See the [upstream project](https://github.com/ragnarok179/Enhanced-PS5-DualSense-Haptics-Bridge). |
 
 The AppImage does not bundle host libraries such as Mesa, Wayland/X11/XCB, GLib, PCRE2, libffi, D-Bus, systemd-libs, ALSA or `libxcb-cursor`. This is intentional: they must match your desktop, GPU driver and tools such as `pkexec`.
 
 ## Known limitations
 
-- **No physical hardware verification in the build environment.** Haptics, triggers, speaker, IMU, touchpad, mic-mute and reconnect behaviour still need a real DualSense and BeamNG test. Use the diagnostics listed in [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) and report results.
-- **Graphical desktop not exercised here.** The GUI and AppImage were verified with Qt's `offscreen` platform and the software backend only. The real KDE Wayland/X11 window, native theme detection, the `sudo ./AppImage` relaunch, the real polkit prompt and the `/etc/udev/rules.d` write were not run in the build container (no display server, no `pkexec`, no root).
+- **Feature coverage is not exhaustive.** Core USB controller operation and the BeamNG integration have been manually tested on Nobara Linux with a physical DualSense. Individual peripheral features and edge cases—including IMU, touchpad mouse, extra button bindings, microphone mute and reconnect behaviour—have not all been independently tested. Use the diagnostics listed in [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) when investigating issues.
+- **Automated desktop testing was headless.** The build-container GUI checks used Qt's `offscreen` platform and software backend. Separately, the maintainer launched and used the application in the Nobara KDE Plasma desktop. Other desktop configurations, the `sudo ./AppImage` relaunch, real polkit authorization and system-wide `/etc/udev/rules.d` installation were not covered by the automated container tests.
 - **Foreground-window detection on Wayland.** There is no portable API without desktop-specific dependencies. The bridge treats a running BeamNG as foreground and relies on the mod's focus packets for real focus loss. Mic-mute LED release after a crash still works, but the unfocused fallback is less strict than on Windows.
 - **PipeWire ownership.** USB haptics opens the raw ALSA device. If PipeWire or WirePlumber holds the DualSense card busy, the bridge retries for about two seconds and then reports an ALSA error. Use the **Pro Audio** profile and stop other playback to the controller.
 - **Bluetooth `0x36` reports** need the mainline `hid-playstation` driver and a DualSense firmware that accepts `0x36` over Bluetooth. If your kernel or controller does not forward it, use USB.
@@ -193,7 +195,9 @@ The AppImage does not bundle host libraries such as Mesa, Wayland/X11/XCB, GLib,
 
 ## Testing status
 
-Tests were run in the build environment (Ubuntu 24.04 container, no display server, no KDE session, no physical DualSense, no BeamNG installation) on the 1.0.2 source and AppImage.
+Version 1.0.2 was manually tested separately on my Nobara Linux installation with a physical Sony DualSense connected over USB and BeamNG.drive. The AppImage launched, detected the controller, started the bridge and worked with the in-game BeamNG integration in that setup.
+
+The automated checks listed below were run on the 1.0.2 source and AppImage in an Ubuntu 24.04 build container. That container had no display server, KDE session, physical DualSense or BeamNG installation; its results are therefore reported separately from the manual hardware and game test.
 
 | Check | Result |
 |---|---|
@@ -211,15 +215,15 @@ Tests were run in the build environment (Ubuntu 24.04 container, no display serv
 | AppImage executable bit and SHA-256 verification | Pass |
 | Source package build with the documented Go commands | Pass |
 
-**Not performed (documented, not skipped silently):**
+**Not covered by the automated build-environment tests:**
 
-- Physical DualSense or DualSense Edge tests: haptics, adaptive triggers, light bar, controller speaker, IMU, touchpad, touchpad mouse (`/dev/uinput`), extra buttons, mic-mute LED, USB/Bluetooth hot-plug and reconnect.
-- BeamNG.drive gameplay tests: telemetry, collision sounds, mod settings UI, BeamNG mod activation inside the game.
-- Real KDE Plasma Wayland and X11/XWayland window startup and hardware OpenGL rendering (only the software backend on the offscreen platform was exercised in this build).
-- Real `pkexec` polkit prompt and write to `/etc/udev/rules.d` (tested with a fake `pkexec` and a test rule path only).
-- `sudo ./AppImage` relaunch as the invoking user (no root in the build container).
+- Extended peripheral testing: IMU, touchpad, touchpad mouse (`/dev/uinput`), extra button bindings, mic-mute LED, and USB/Bluetooth hot-plug and reconnect across different hardware and systems. The core USB controller and BeamNG integration were manually tested separately.
+- Additional BeamNG vehicles, gameplay scenarios and edge cases beyond the maintainer's manual end-to-end test.
+- Real KDE Plasma Wayland and X11/XWayland window startup and hardware OpenGL rendering in the Ubuntu build container (the GUI self-tests there used the offscreen platform and software backend). The application was separately launched and used on the maintainer's Nobara KDE Plasma desktop.
+- Real `pkexec` polkit prompt and system-wide write to `/etc/udev/rules.d` in the automated container (the automated helper test used a fake `pkexec` and a test rule path).
+- `sudo ./AppImage` relaunch as the invoking user (not tested in the build container).
 - Small-screen responsive layout below 1020 px (the layout code has a single-column mode; it was not visually tested).
-- Real Bluetooth idle power-off with `bluetoothctl`.
+- Physical Bluetooth operation and Bluetooth idle power-off with `bluetoothctl`.
 
 `LINUX.md` contains the detailed port notes and the full feature-status table.
 
