@@ -55,6 +55,9 @@ public:
     Q_INVOKABLE bool modInstalled() const;
     Q_INVOKABLE void runSelfTest();
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 signals:
     void statusChanged();
     void connectionChanged();

@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
+#include <QEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QFontDatabase>
@@ -14,6 +15,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalSocket>
+#include <QPalette>
 #include <QProcessEnvironment>
 #include <QQuickWindow>
 #include <QStandardPaths>
@@ -172,10 +174,22 @@ Backend::Backend(QObject *parent) : QObject(parent) {
     m_pollTimer->start();
 
     updateDarkTheme();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this]() {
         if (m_themeMode == "system") updateDarkTheme();
     });
+#else
+    qGuiApp->installEventFilter(this);
+#endif
     QTimer::singleShot(0, this, &Backend::poll);
+}
+
+bool Backend::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == qGuiApp && event->type() == QEvent::ApplicationPaletteChange &&
+        m_themeMode == "system") {
+        updateDarkTheme();
+    }
+    return QObject::eventFilter(watched, event);
 }
 
 QVariantMap Backend::status() const {
@@ -652,7 +666,11 @@ void Backend::updateDarkTheme() {
     } else if (m_themeMode == "light") {
         dark = false;
     } else {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
         dark = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+#else
+        dark = QGuiApplication::palette().color(QPalette::Window).lightness() < 128;
+#endif
     }
     if (dark != m_dark) {
         m_dark = dark;
