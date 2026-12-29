@@ -1,0 +1,75 @@
+name: Bug report
+description: Report a problem with the Linux port (AppImage, GUI, hub, bridge or setup).
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Read `TROUBLESHOOTING.md` first.
+        Do not include passwords, tokens, private keys or other secrets.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: AppImage version, release tag or commit.
+      placeholder: "1.0.2"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Linux distribution and desktop
+      placeholder: "Nobara 41, KDE Plasma 6, Wayland"
+    validations:
+      required: true
+  - type: dropdown
+    id: transport
+    attributes:
+      label: Controller connection
+      options:
+        - USB
+        - Bluetooth
+        - No controller connected
+        - Simulated controller (test hook)
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the actual behaviour and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start the AppImage as my normal user
+        2. Connect the DualSense over USB
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics and logs
+      description: |
+        Paste the output of `./Enhanced-DualSense-Linux-x86_64.AppImage --status`,
+        the diagnostics copied from the GUI (Copy diagnostics), and any hub log lines.
+        Remove personal paths if you prefer.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I started the AppImage as my normal user, not with sudo.
+          required: true
+        - label: I am not running DSX, DS4Windows or another tool that controls the DualSense at the same time.
+          required: false
+        - label: I searched existing issues before opening this report.
+          required: true

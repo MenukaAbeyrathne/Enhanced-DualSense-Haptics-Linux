@@ -1,0 +1,52 @@
+name: Feature request
+description: Suggest an improvement for the Linux port.
+title: "[Feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the suggestion. Describe the problem first, then the change you want.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What is missing or inconvenient today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: What should the project do instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - AppImage packaging
+        - Qt / QML GUI
+        - Go hub or bridge
+        - USB / ALSA haptics
+        - Bluetooth haptics
+        - BeamNG mod integration
+        - Installation and permissions (udev, pkexec)
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other options you have tried or considered.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and documentation before posting.
+          required: true

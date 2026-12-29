@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Enhanced DualSense Haptics
+GenericName=DualSense haptic bridge
+Comment=HD haptics, adaptive triggers and lighting for BeamNG.drive
+Exec=enhanced-dualsense-gui
+Icon=enhanced-dualsense
+Terminal=false
+Categories=Utility;Game;
+Keywords=DualSense;BeamNG;Haptics;Adaptive Triggers;Controller;
+StartupNotify=true
+StartupWMClass=enhanced-dualsense-gui

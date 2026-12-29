@@ -1,0 +1,137 @@
+name: CI
+
+# Runs automated checks on every push and pull request.
+# Uses only standard GitHub-hosted runners and public packages.
+# Publishing a release is always a manual step.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go-tests:
+    name: Go tests, vet and Linux bridge builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Source
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: Source/go.mod
+          cache-dependency-path: Source/go.mod
+
+      - name: Show Go version
+        run: go version
+
+      - name: Go unit tests (default, USB and Bluetooth)
+        run: |
+          go test ./...
+          go test -count=1 -tags usb .
+          go test -count=1 -tags bluetooth .
+
+      - name: Go race tests
+        run: go test -race ./...
+
+      - name: Go vet
+        run: |
+          go vet ./...
+          go vet -tags usb .
+          go vet -tags bluetooth .
+
+      - name: Build Linux bridge and hub binaries
+        run: |
+          mkdir -p build/linux
+          CGO_ENABLED=1 go build -trimpath -buildvcs=false -ldflags "-s -w" -tags usb -o build/linux/enhanced-dualsense-usb .
+          CGO_ENABLED=1 go build -trimpath -buildvcs=false -ldflags "-s -w" -tags bluetooth -o build/linux/enhanced-dualsense-bluetooth .
+          CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o build/linux/enhanced-dualsense-hub ./hub
+
+      - name: Hub integration test (fake bridge, simulated controller)
+        run: python3 scripts/test_hub_integration.py build/linux/enhanced-dualsense-hub
+
+      - name: Cross-compile Windows test binaries
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p build/windows
+          go test -c -tags bluetooth -o build/windows/tests-bluetooth.exe .
+          go test -c -tags usb -o build/windows/tests-usb.exe .
+
+  lua-ui-metadata:
+    name: Lua, UI and metadata checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Lua runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends liblua5.4-0
+
+      - name: Python metadata tests
+        working-directory: Source
+        run: python3 -m unittest discover -s tests -p "test_*.py"
+
+      - name: Compatibility metadata and update safety
+        working-directory: Source
+        run: |
+          python3 scripts/generate_compatibility.py --repo-root .. --check
+          python3 scripts/validate_update_safety.py --repo-root ..
+
+      - name: Lua contract tests
+        working-directory: Source
+        run: python3 tests/run_lua_tests.py
+
+      - name: BeamNG UI lifecycle and settings contract tests
+        working-directory: Source
+        run: |
+          node tests/ui_lifecycle.test.cjs
+          node tests/ui_settings_contract.test.cjs
+
+  gui-build:
+    name: Qt 6 / QML GUI build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Qt 6 development packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qt6-base-dev qmake6 qt6-declarative-dev
+
+      - name: Build GUI
+        working-directory: Linux/gui
+        run: |
+          mkdir -p build
+          cd build
+          QMAKE="$(command -v qmake6 || true)"
+          if [ -z "$QMAKE" ]; then QMAKE=/usr/lib/qt6/bin/qmake6; fi
+          if [ ! -x "$QMAKE" ]; then QMAKE=/usr/lib/qt6/bin/qmake; fi
+          "$QMAKE" ../eds_gui.pro
+          make -j"$(nproc)"

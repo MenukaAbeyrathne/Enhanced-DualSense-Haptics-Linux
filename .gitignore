@@ -1,0 +1,31 @@
+# ---- build outputs ---------------------------------------------------------
+Source/dist/
+Linux/gui/build/
+build/
+Bridge/enhanced-dualsense-*
+Enhanced-DualSense-Linux-x86_64.AppImage
+release/
+
+# ---- local configuration and logs -----------------------------------------
+Config/user_settings.json
+Config/pending_bridge_compatibility.json
+Diagnostics/Logs/*
+!Diagnostics/Logs/.gitkeep
+*.log
+
+# ---- tooling caches --------------------------------------------------------
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.qmake.stash
+moc_*.cpp
+moc_predefs.h
+*.o
+
+# ---- legacy Windows release artifacts (built from tagged source, not committed)
+Bridge/*.exe
+Release/*.zip
+Release/*SHA256SUMS.txt
+Release/BUILD_PROVENANCE.txt
+Source/.release-build/

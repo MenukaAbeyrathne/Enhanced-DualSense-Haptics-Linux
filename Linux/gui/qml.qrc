@@ -1,0 +1,11 @@
+<RCC>
+    <qresource prefix="/">
+        <file>qml/Main.qml</file>
+        <file>qml/Card.qml</file>
+        <file>qml/AppButton.qml</file>
+        <file>qml/ToggleSwitch.qml</file>
+        <file>qml/EffectControl.qml</file>
+        <file>qml/SetupOverlay.qml</file>
+        <file>icons/enhanced-dualsense.png</file>
+    </qresource>
+</RCC>

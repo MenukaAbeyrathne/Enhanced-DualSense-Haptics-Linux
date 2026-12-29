@@ -1,0 +1,35 @@
+# Normalise text files to LF unless a file is explicitly binary.
+* text=auto eol=lf
+
+*.go   text eol=lf
+*.c    text eol=lf
+*.h    text eol=lf
+*.cpp  text eol=lf
+*.pro  text eol=lf
+*.qml  text eol=lf
+*.qrc  text eol=lf
+*.sh   text eol=lf
+*.py   text eol=lf
+*.lua  text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.desktop text eol=lf
+*.rules text eol=lf
+
+# Windows scripts keep their platform line endings.
+*.bat  text eol=crlf
+*.ps1  text eol=crlf
+
+# Binary assets
+*.png      binary
+*.jpg      binary
+*.jpeg     binary
+*.ico      binary
+*.ttf      binary
+*.zip      binary
+*.AppImage binary
+*.exe      binary
+*.dll      binary
+*.so       binary

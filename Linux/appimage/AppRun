@@ -1,0 +1,350 @@
+#!/bin/sh
+# AppRun for Enhanced-DualSense-Linux-x86_64.AppImage
+#
+# Default (no arguments): open the Qt 6 / QML graphical interface.
+# The GUI auto-starts the Go hub (daemon) if it is not running. Closing the
+# window never stops haptics.
+#
+# The GUI never runs as root. When started with sudo it re-launches itself as
+# the invoking normal user. pkexec (udev rule only) is called with a clean
+# environment so no bundled library can leak into host tools.
+#
+# Extra commands:
+#   --headless [hub options...]  run the haptic supervisor in this terminal
+#   --status                     print the running hub status as JSON
+#   --install-udev               install controller permissions (pkexec/sudo)
+#   --install-mod                install the original BeamNG mod zip
+#   --help, --version
+
+HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+RES="$HERE/usr/share/enhanced-dualsense"
+VERSION="$(cat "$RES/VERSION" 2>/dev/null || echo "1.0.2")"
+DEFAULT_UDEV_RULE="/etc/udev/rules.d/70-dualsense-bridge.rules"
+
+export EDS_APPDIR="$HERE"
+export EDS_RESOURCE_DIR="$RES"
+export PATH="$HERE/usr/bin:$PATH"
+export LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export QT_PLUGIN_PATH="$HERE/usr/plugins"
+export QT_QPA_PLATFORM_PLUGIN_PATH="$HERE/usr/plugins/platforms"
+export QML_IMPORT_PATH="$HERE/usr/qml"
+export QML2_IMPORT_PATH="$HERE/usr/qml"
+
+# ----- user helpers ---------------------------------------------------------
+
+# Name of the normal user that invoked us (when started through sudo/doas/pkexec).
+real_user() {
+    u="${SUDO_USER:-${DOAS_USER:-}}"
+    if [ -n "$u" ] && [ "$u" != "root" ]; then
+        printf '%s' "$u"
+        return 0
+    fi
+    if [ -n "${PKEXEC_UID:-}" ]; then
+        id -nu "$PKEXEC_UID" 2>/dev/null || true
+        return 0
+    fi
+    return 0
+}
+
+passwd_home() {
+    getent passwd "$1" 2>/dev/null | cut -d: -f6
+}
+
+# Home directory of the real user. Never /root.
+user_home() {
+    h=""
+    if [ -n "${EDS_HOME_OVERRIDE:-}" ]; then
+        printf '%s' "$EDS_HOME_OVERRIDE"
+        return 0
+    fi
+    u="$(real_user)"
+    if [ -n "$u" ] && [ "$u" != "root" ]; then
+        h="$(passwd_home "$u")"
+    fi
+    if [ -z "$h" ] && [ "$(id -u)" -ne 0 ]; then
+        h="$HOME"
+    fi
+    if [ "$h" = "/root" ]; then
+        h=""
+    fi
+    printf '%s' "$h"
+}
+
+# Re-run this AppRun as the normal user when it was started with sudo/doas.
+# Prints nothing; returns 1 when no normal user can be determined.
+reexec_as_user() {
+    u="$(real_user)"
+    [ -n "$u" ] || return 1
+    [ "$u" != "root" ] || return 1
+    command -v runuser >/dev/null 2>&1 || return 1
+    uh="$(passwd_home "$u")"
+    [ -n "$uh" ] && [ "$uh" != "/root" ] || return 1
+    uu="$(id -u "$u" 2>/dev/null)" || return 1
+    if [ -n "${APPIMAGE:-}" ] && [ -x "$APPIMAGE" ]; then
+        target="$APPIMAGE"
+    else
+        target="$HERE/AppRun"
+    fi
+    if ! runuser -u "$u" -- test -r "$target" 2>/dev/null; then
+        return 1
+    fi
+    set -- "$target" "$@"
+    set -- \
+        HOME="$uh" USER="$u" LOGNAME="$u" \
+        XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$uu}" \
+        XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$uh/.config}" \
+        XDG_DATA_HOME="${XDG_DATA_HOME:-$uh/.local/share}" \
+        XDG_STATE_HOME="${XDG_STATE_HOME:-$uh/.local/state}" \
+        ${DISPLAY:+DISPLAY="$DISPLAY"} \
+        ${WAYLAND_DISPLAY:+WAYLAND_DISPLAY="$WAYLAND_DISPLAY"} \
+        ${XAUTHORITY:+XAUTHORITY="$XAUTHORITY"} \
+        ${DBUS_SESSION_BUS_ADDRESS:+DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"} \
+        ${XDG_SESSION_TYPE:+XDG_SESSION_TYPE="$XDG_SESSION_TYPE"} \
+        ${XDG_CURRENT_DESKTOP:+XDG_CURRENT_DESKTOP="$XDG_CURRENT_DESKTOP"} \
+        ${LANG:+LANG="$LANG"} \
+        ${LANGUAGE:+LANGUAGE="$LANGUAGE"} \
+        ${EDS_CONFIG_DIR:+EDS_CONFIG_DIR="$EDS_CONFIG_DIR"} \
+        ${EDS_BEAMNG_MODS_DIR:+EDS_BEAMNG_MODS_DIR="$EDS_BEAMNG_MODS_DIR"} \
+        ${EDS_GUI_RENDERER:+EDS_GUI_RENDERER="$EDS_GUI_RENDERER"} \
+        "$@"
+    exec runuser -u "$u" -- /usr/bin/env "$@"
+}
+
+# Run a host command (pkexec) with a minimal environment. No LD_LIBRARY_PATH,
+# QT_*, QML_*, APPDIR, APPIMAGE, EDS_* or other AppImage variables pass through,
+# so pkexec and its helpers use the host libraries only.
+privileged_exec() {
+    bin="$1"
+    shift
+    exec /usr/bin/env -i \
+        PATH="$PATH" \
+        ${HOME:+HOME="$HOME"} \
+        ${DISPLAY:+DISPLAY="$DISPLAY"} \
+        ${WAYLAND_DISPLAY:+WAYLAND_DISPLAY="$WAYLAND_DISPLAY"} \
+        ${XAUTHORITY:+XAUTHORITY="$XAUTHORITY"} \
+        ${XDG_RUNTIME_DIR:+XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR"} \
+        ${DBUS_SESSION_BUS_ADDRESS:+DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"} \
+        ${XDG_SESSION_TYPE:+XDG_SESSION_TYPE="$XDG_SESSION_TYPE"} \
+        ${XDG_CURRENT_DESKTOP:+XDG_CURRENT_DESKTOP="$XDG_CURRENT_DESKTOP"} \
+        ${LANG:+LANG="$LANG"} \
+        ${LANGUAGE:+LANGUAGE="$LANGUAGE"} \
+        "$bin" "$@"
+}
+
+find_pkexec() {
+    if [ -x /usr/bin/pkexec ]; then
+        printf '%s' /usr/bin/pkexec
+    else
+        command -v pkexec 2>/dev/null
+    fi
+}
+
+usage() {
+    cat <<EOF
+Enhanced DualSense Haptics $VERSION - Linux AppImage
+
+Usage:
+  Enhanced-DualSense-Linux-x86_64.AppImage [--gui]
+      Open the Qt 6 / QML control window (default).
+  Enhanced-DualSense-Linux-x86_64.AppImage --headless [options...]
+      Run the haptic hub in the foreground of this terminal (no window,
+      no GUI needed). Options are passed to enhanced-dualsense-hub, e.g.
+      --socket PATH, --usb-bin PATH, --bluetooth-bin PATH, --help.
+  Enhanced-DualSense-Linux-x86_64.AppImage --status
+      Print the status of the running hub as JSON.
+  Enhanced-DualSense-Linux-x86_64.AppImage --install-udev
+      Install $DEFAULT_UDEV_RULE (asks for root with pkexec).
+  Enhanced-DualSense-Linux-x86_64.AppImage --install-mod
+      Copy the original BeamNG mod zip into the BeamNG user mods folder.
+  --help, --version
+
+Environment (optional):
+  EDS_GUI_RENDERER=software   force software rendering (default: hardware,
+                              automatic fallback to software if it fails)
+  EDS_GUI_RENDERER=hardware   never fall back to software
+
+Config folder:  \${EDS_CONFIG_DIR:-~/.config/enhanced-dualsense}
+Control socket: \$XDG_RUNTIME_DIR/enhanced-dualsense/control.sock
+EOF
+}
+
+install_mod() {
+    zh="$(user_home)"
+    if [ -z "$zh" ]; then
+        echo "Could not find your normal user home directory. Do not run with sudo; run as your normal user." >&2
+        exit 1
+    fi
+    modsdir="${EDS_BEAMNG_MODS_DIR:-${XDG_DATA_HOME:-$zh/.local/share}/BeamNG/BeamNG.drive/current/mods}"
+    zip_src="$RES/Enhanced_PS5_DualSense_Haptics_BeamNG_Mod.zip"
+    if [ ! -f "$zip_src" ]; then
+        echo "Bundled BeamNG mod zip not found: $zip_src" >&2
+        exit 1
+    fi
+    mkdir -p "$modsdir" || exit 1
+    zip_dst="$modsdir/Enhanced_PS5_DualSense_Haptics_BeamNG_Mod.zip"
+    cp -f "$zip_src" "$zip_dst" || exit 1
+    if ! cmp -s "$zip_src" "$zip_dst"; then
+        rm -f "$zip_dst"
+        echo "Copy verification failed for $zip_dst" >&2
+        exit 1
+    fi
+    if [ "$(head -c 2 "$zip_dst" 2>/dev/null)" != "PK" ]; then
+        rm -f "$zip_dst"
+        echo "Installed file is not a valid ZIP archive: $zip_dst" >&2
+        exit 1
+    fi
+    echo "Installed original BeamNG mod to $zip_dst"
+}
+
+# ----- udev installation ----------------------------------------------------
+
+udev_script() {
+    printf '%s/scripts/install-udev.sh' "$RES"
+}
+
+use_root_helper() {
+    # Used when AppRun itself runs as root (pkexec / sudo ./AppImage --install-udev).
+    rule="${EDS_UDEV_RULE_PATH:-$DEFAULT_UDEV_RULE}"
+    privileged_exec /bin/bash "$(udev_script)" "$rule"
+}
+
+# ----- GUI launcher with automatic software-rendering fallback -------------
+
+graphics_failure_in_log() {
+    grep -Eq 'EGL not available|Failed to create temporary context|Failed to create context|Failed to create RHI|Failed to initialize graphics backend|QRhi|Failed to create OpenGL context|Could not create .*context|EGL_BAD|Could not load the Qt platform plugin|Failed to load platform plugin|no Qt platform plugin could be initialized' "$1"
+}
+
+run_gui_with_fallback() {
+    gui="$HERE/usr/bin/enhanced-dualsense-gui"
+    if [ ! -x "$gui" ]; then
+        echo "enhanced-dualsense-gui is missing from the AppImage: $gui" >&2
+        exit 1
+    fi
+    renderer="${EDS_GUI_RENDERER:-}"
+    if [ "$renderer" = "software" ]; then
+        QT_QUICK_BACKEND=software exec "$gui" "$@"
+    fi
+    if [ "$renderer" = "hardware" ]; then
+        exec "$gui" "$@"
+    fi
+
+    log="$(mktemp "${TMPDIR:-/tmp}/eds-gui-XXXXXX.log" 2>/dev/null || true)"
+    if [ -z "$log" ]; then
+        exec "$gui" "$@"
+    fi
+
+    # 1. Hardware rendering first (unchanged Qt defaults).
+    "$gui" "$@" 2>"$log" &
+    pid=$!
+    trap 'kill -TERM "$pid" 2>/dev/null' TERM INT HUP
+    i=0
+    early=0
+    while [ "$i" -lt 60 ]; do
+        if ! kill -0 "$pid" 2>/dev/null; then
+            early=1
+            break
+        fi
+        sleep 0.1
+        i=$((i + 1))
+    done
+
+    if [ "$early" -eq 1 ]; then
+        wait "$pid"
+        code=$?
+        trap - TERM INT HUP
+        if [ "$code" -ne 0 ] && graphics_failure_in_log "$log"; then
+            echo "enhanced-dualsense-gui: hardware graphics could not start; using software rendering." >&2
+            rm -f "$log"
+            QT_QUICK_BACKEND=software exec "$gui" "$@"
+        fi
+        cat "$log" >&2
+        rm -f "$log"
+        exit "$code"
+    fi
+
+    wait "$pid"
+    code=$?
+    trap - TERM INT HUP
+    cat "$log" >&2
+    rm -f "$log"
+    exit "$code"
+}
+
+# ----- command line ---------------------------------------------------------
+
+cmd="${1:-}"
+case "$cmd" in
+    --help|-h)
+        usage
+        exit 0
+        ;;
+    --version)
+        printf '%s\n' "$VERSION"
+        exit 0
+        ;;
+    --gui|--window|"")
+        [ -n "$cmd" ] && shift
+        if [ "$(id -u)" -eq 0 ]; then
+            reexec_as_user "$@" || {
+                echo "Do not run this AppImage as root or with sudo." >&2
+                echo "Run it as your normal user. Administrator rights are requested only for the udev rule." >&2
+                exit 1
+            }
+        fi
+        if [ -z "${EDS_CONFIG_DIR:-}" ]; then
+            export EDS_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/enhanced-dualsense"
+        fi
+        run_gui_with_fallback "$@"
+        ;;
+    --headless|--bridge)
+        shift
+        if [ "$(id -u)" -eq 0 ]; then
+            reexec_as_user "$@" || {
+                echo "Do not run the bridge as root or with sudo. Run it as your normal user." >&2
+                exit 1
+            }
+        fi
+        exec "$HERE/usr/bin/enhanced-dualsense-hub" "$@"
+        ;;
+    --status)
+        shift
+        exec "$HERE/usr/bin/enhanced-dualsense-hub" --status "$@"
+        ;;
+    --install-udev)
+        shift
+        rule="${EDS_UDEV_RULE_PATH:-$DEFAULT_UDEV_RULE}"
+        script="$(udev_script)"
+        if [ ! -f "$script" ]; then
+            echo "The udev helper script is missing: $script" >&2
+            exit 1
+        fi
+        if [ "$(id -u)" -eq 0 ]; then
+            use_root_helper
+        fi
+        pk="$(find_pkexec)"
+        if [ -n "$pk" ]; then
+            privileged_exec "$pk" /usr/bin/bash "$script" "$rule"
+        elif command -v sudo >/dev/null 2>&1; then
+            exec sudo /usr/bin/bash "$script" "$rule"
+        else
+            echo "pkexec and sudo are not available. Ask an administrator to run:" >&2
+            echo "  bash \"$script\"" >&2
+            exit 1
+        fi
+        ;;
+    --install-mod)
+        shift
+        if [ "$(id -u)" -eq 0 ]; then
+            reexec_as_user "$@" || {
+                echo "Do not install the mod as root. Run this command as your normal user." >&2
+                exit 1
+            }
+        fi
+        install_mod
+        exit $?
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac
